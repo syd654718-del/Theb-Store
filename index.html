@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#c2500f">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
 <title>محل قطع الغيار</title>
@@ -42,16 +43,19 @@ label.f{display:block;font-size:13px;color:var(--mut)}
 video{width:100%;border-radius:12px;background:#000;margin-top:8px}
 .code{font-family:ui-monospace,Consolas,monospace;direction:ltr;unicode-bidi:embed;letter-spacing:1px}
 [hidden]{display:none!important}
+#wm{position:fixed;inset:0;z-index:20;display:grid;place-items:center;pointer-events:none;overflow:hidden}
+#wm span{font-size:min(38vw,300px);font-weight:900;opacity:.08;transform:rotate(-30deg);white-space:nowrap;user-select:none}
 #login{position:fixed;inset:0;background:var(--bg);z-index:9;display:grid;place-items:center;padding:16px}
 #loginForm{width:100%;max-width:380px}
 </style>
 </head>
 <body>
+<div id="wm" aria-hidden="true"><span>سعيد</span></div>
 <div id="login" hidden><form id="loginForm" class="card">
-<h2>تسجيل الدخول</h2>
-<label class="f">الإيميل<input id="email" type="email" required autocomplete="username" dir="ltr"></label>
-<label class="f">كلمة السر<input id="pass" type="password" required autocomplete="current-password" dir="ltr"></label>
-<button class="pri big" type="submit">دخول</button>
+<h2>الصق لينك المحل</h2>
+<p class="mut">مرة واحدة بس على الموبايل ده. اطلبه من صاحب المحل.</p>
+<input id="shopLink" dir="ltr" required aria-label="لينك المحل">
+<button class="pri big" type="submit">افتح</button>
 <div id="loginMsg" class="note bad" hidden></div>
 </form></div>
 <header>
@@ -152,7 +156,7 @@ video{width:100%;border-radius:12px;background:#000;margin-top:8px}
 </div>
 <div class="card">
 <h2>نسخة احتياطية</h2>
-<button id="logout" style="margin-bottom:8px">تسجيل خروج</button>
+<button id="copyLink" style="margin-bottom:8px">انسخ لينك المحل (للموظفين بس)</button>
 <p class="mut">نزّل نسخة كل أسبوع واحتفظ بيها.</p>
 <div class="row"><button id="backup">نزّل نسخة</button><label class="btn">رجّع نسخة<input type="file" id="restore" accept=".json,application/json"></label></div>
 </div>
@@ -161,7 +165,6 @@ video{width:100%;border-radius:12px;background:#000;margin-top:8px}
 
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js"></script>
 <script src="config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -189,14 +192,14 @@ function armed(btn,text){if(btn.dataset.armed)return true;const old=btn.textCont
 function online(){if(!navigator.onLine){toast("مفيش نت. الحفظ محتاج نت.","bad");throw{code:"offline"}}}
 async function put(col,id,obj){online();await db.doc(col+"/"+id).set(obj);if(col==="settings")S.settings={...DEF,...obj};else S[col][id]=obj}
 async function del(col,id){online();await db.doc(col+"/"+id).delete();delete S[col][id]}
-const saveErr=e=>{if(e&&e.code==="offline")return;toast(e&&e.code==="permission-denied"?"الحساب ده مش مسموح له يحفظ. راجع الإيميلات في قواعد Firebase.":e&&e.code==="resource-exhausted"?"حد Firebase المجاني اليومي خلص، جرّب بكرة.":"الحفظ ما نجحش، اتأكد من النت وجرّب تاني.","bad")};
+const saveErr=e=>{if(e&&e.code==="offline")return;toast(e&&e.code==="permission-denied"?"الحفظ اترفض. راجع لينك المحل وقواعد Firebase.":e&&e.code==="resource-exhausted"?"حد Firebase المجاني اليومي خلص، جرّب بكرة.":"الحفظ ما نجحش، اتأكد من النت وجرّب تاني.","bad")};
 
 let unsubs=[];
 function listen(){
   const got={},opt={includeMetadataChanges:true};
   $("status").hidden=false;$("status").textContent="بحمّل البيانات...";
   const done=k=>{got[k]=1;if(got.i&&got.v&&got.p&&got.s){S.ready=true;$("status").hidden=true}};
-  const err=e=>{S.ready=false;$("status").hidden=false;$("status").textContent=e.code==="permission-denied"?"الحساب ده مش مسموح له يشوف البيانات.":"مش قادر أوصل للبيانات. اتأكد من النت وافتح البرنامج تاني."};
+  const err=e=>{S.ready=false;$("status").hidden=false;$("status").textContent=e.code==="permission-denied"?"اللينك ده مش مطابق لقواعد Firebase. اتأكد إنك نشرت القواعد.":"مش قادر أوصل للبيانات. اتأكد من النت وافتح البرنامج تاني."};
   for(const [col,k] of [["invoices","i"],["visits","v"],["payouts","p"]])
     unsubs.push(db.collection(col).onSnapshot(opt,q=>{S[col]=Object.fromEntries(q.docs.map(d=>[d.id,d.data()]));if(!q.metadata.fromCache)done(k);renderAll()},err));
   let first=true;
@@ -205,13 +208,22 @@ function listen(){
 function init(){
   renderAll();
   if(!window.FIREBASE_CONFIG||!window.firebase){$("status").textContent=window.firebase?"البرنامج لسه ما اتربطش بـ Firebase.":"ما قدرتش أحمّل Firebase، اتأكد من النت.";return}
-  firebase.initializeApp(window.FIREBASE_CONFIG);db=firebase.firestore();
-  const auth=firebase.auth();
-  $("loginForm").onsubmit=async e=>{e.preventDefault();$("loginMsg").hidden=true;
-    try{await auth.signInWithEmailAndPassword($("email").value.trim(),$("pass").value)}
-    catch(x){$("loginMsg").hidden=false;$("loginMsg").textContent=x.code==="auth/network-request-failed"?"مفيش نت.":"الإيميل أو كلمة السر غلط."}};
-  $("logout").onclick=()=>auth.signOut().then(()=>location.reload());
-  auth.onAuthStateChanged(u=>{$("login").hidden=!!u;unsubs.forEach(f=>f());unsubs=[];S.ready=false;if(u)listen()});
+  const LK="spareShop.key";
+  const keyOf=t=>(String(t).match(/(?:#k=|^)([A-Za-z0-9]{20,})$/)||[])[1];
+  let key=keyOf(location.hash.trim());
+  try{if(key)localStorage.setItem(LK,key);else key=localStorage.getItem(LK)}catch(e){}
+  if(!key){$("status").hidden=true;$("login").hidden=false;
+    $("loginForm").onsubmit=e=>{e.preventDefault();const k=keyOf($("shopLink").value.trim());
+      if(!k){$("loginMsg").hidden=false;$("loginMsg").textContent="ده مش لينك المحل الكامل.";return}
+      location.hash="k="+k;location.reload()};
+    return}
+  if(location.hash!=="#k="+key)history.replaceState(null,"","#k="+key);
+  firebase.initializeApp(window.FIREBASE_CONFIG);
+  const fs=firebase.firestore(),root="shops/"+key+"/";
+  db={doc:p=>fs.doc(root+p),collection:c=>fs.collection(root+c),runTransaction:f=>fs.runTransaction(f),batch:()=>fs.batch()};
+  $("copyLink").onclick=()=>navigator.clipboard.writeText(location.href).then(()=>toast("اتنسخ ✓"),()=>toast("انسخ العنوان من فوق في المتصفح.","bad"));
+  window.addEventListener("hashchange",()=>location.reload());
+  listen();
 }
 
 /* ---------- derived ---------- */
